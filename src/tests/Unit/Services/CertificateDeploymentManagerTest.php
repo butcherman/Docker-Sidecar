@@ -65,8 +65,12 @@ class CertificateDeploymentManagerTest extends TestCase
         $this->assertSame($certificate, trim(file_get_contents($this->directory.'/server.crt')));
         $this->assertSame($key, trim(file_get_contents($this->directory.'/private/server.key')));
 
-        Process::assertRan(fn ($process) => $process->command === 'docker exec nginx nginx -t');
-        Process::assertRan(fn ($process) => $process->command === 'docker exec nginx nginx -s reload');
+        Process::assertRan(fn ($process) => $process->command === [
+            'docker', 'exec', 'nginx', 'nginx', '-t',
+        ]);
+        Process::assertRan(fn ($process) => $process->command === [
+            'docker', 'exec', 'nginx', 'nginx', '-s', 'reload',
+        ]);
     }
 
     private function certificatePair(): array
