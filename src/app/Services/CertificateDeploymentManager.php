@@ -89,7 +89,7 @@ class CertificateDeploymentManager
         }
 
         $backedUp = [];
-        $activated = false;
+        $activationStarted = false;
 
         try {
             $stagedCertificate = $stagingDirectory.'/server.crt';
@@ -136,6 +136,9 @@ class CertificateDeploymentManager
                 }
             }
 
+            // Activation begins here; failures before this point must not touch active files.
+            $activationStarted = true;
+
             if (! rename($stagedCertificate, $certificatePath)) {
                 throw new RuntimeException('Unable to activate the certificate.');
             }
@@ -143,8 +146,6 @@ class CertificateDeploymentManager
             if (! rename($stagedPrivateKey, $privateKeyPath)) {
                 throw new RuntimeException('Unable to activate the private key.');
             }
-
-            $activated = true;
 
             $this->runNginxCommand($target, 'nginx', '-t');
             $this->runNginxCommand($target, 'nginx', '-s', 'reload');
@@ -154,15 +155,16 @@ class CertificateDeploymentManager
                 'status' => 'installed',
             ];
         } catch (Throwable $exception) {
-            if ($activated || is_file($certificatePath) || is_file($privateKeyPath)) {
+            if ($activationStarted) {
                 $this->restore(
                     $backupDirectory,
                     $certificatePath,
                     $privateKeyPath,
                     $backedUp,
+                    (int) ($target['nginx_group_id'] ?? 101),
                 );
 
-                if ($activated) {
+                if ($activationStarted) {
                     try {
                         $this->runNginxCommand($target, 'nginx', '-s', 'reload');
                     } catch (Throwable) {
@@ -274,6 +276,12 @@ class CertificateDeploymentManager
             if (($backedUp[$name] ?? false) === true) {
                 if (! copy($backupDirectory.'/'.$name, $path)) {
                     throw new RuntimeException('Certificate deployment failed and rollback could not restore the previous files.');
+                }
+
+                $permissions = $name === 'private_key' ? 0640 : 0644;
+
+                if (! chmod($path, $permissions) || ($name === 'private_key' && ! chgrp($path, $nginxGroupId))) {
+                    throw new RuntimeException('Certificate deployment failed and rollback could not restore file permissions.');
                 }
             } elseif (is_file($path) && ! unlink($path)) {
                 throw new RuntimeException('Certificate deployment failed and rollback could not remove the new files.');
