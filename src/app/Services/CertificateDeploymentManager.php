@@ -50,7 +50,23 @@ class CertificateDeploymentManager
             throw new RuntimeException('Unable to prepare the private-key directory.');
         }
 
+        // Reject symlinks in every managed directory, not only the final files.
+        foreach ([
+            $privateDirectory,
+            $directory.'/.certificate-staging',
+            $directory.'/.certificate-backups',
+        ] as $managedDirectory) {
+            if (is_link($managedDirectory)) {
+                throw new RuntimeException('A certificate storage directory cannot be a symbolic link.');
+            }
+        }
+
         $lockPath = $directory.'/.certificate-deployment.lock';
+
+        if (is_link($lockPath)) {
+            throw new RuntimeException('The certificate deployment lock cannot be a symbolic link.');
+        }
+
         $lock = fopen($lockPath, 'c');
 
         if ($lock === false || ! flock($lock, LOCK_EX)) {
@@ -90,6 +106,7 @@ class CertificateDeploymentManager
 
         $backedUp = [];
         $activationStarted = false;
+        $rollbackSucceeded = false;
 
         try {
             $stagedCertificate = $stagingDirectory.'/server.crt';
@@ -156,28 +173,40 @@ class CertificateDeploymentManager
             ];
         } catch (Throwable $exception) {
             if ($activationStarted) {
-                $this->restore(
-                    $backupDirectory,
-                    $certificatePath,
-                    $privateKeyPath,
-                    $backedUp,
-                    (int) ($target['nginx_group_id'] ?? 101),
-                );
+                try {
+                    $this->restore(
+                        $backupDirectory,
+                        $certificatePath,
+                        $privateKeyPath,
+                        $backedUp,
+                        (int) ($target['nginx_group_id'] ?? 101),
+                    );
 
-                if ($activationStarted) {
+                    $rollbackSucceeded = true;
+
                     try {
                         $this->runNginxCommand($target, 'nginx', '-s', 'reload');
                     } catch (Throwable) {
-                        // Preserve the original deployment failure.
+                        // The files are restored; retain the original deployment error.
                     }
+                } catch (Throwable $rollbackException) {
+                    throw new RuntimeException(
+                        'Certificate deployment failed and rollback was unsuccessful. '.
+                        'Recovery files have been preserved at: '.$backupDirectory,
+                        previous: $rollbackException,
+                    );
                 }
             }
 
             throw $exception;
         } finally {
             $this->removeDirectory($stagingDirectory);
-            // Keep successful backups for recovery; failed backups are no longer
-            // needed after rollback has restored the previous active files.
+
+            // A successful rollback makes its temporary backup redundant.
+            // Preserve backups after successful deployments and failed rollbacks.
+            if ($rollbackSucceeded) {
+                $this->removeDirectory($backupDirectory);
+            }
         }
     }
 

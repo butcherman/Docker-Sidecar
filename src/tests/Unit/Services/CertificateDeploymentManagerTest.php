@@ -158,6 +158,50 @@ class CertificateDeploymentManagerTest extends TestCase
         }
     }
 
+    public function test_it_rejects_a_symlinked_private_key_directory_without_touching_its_target(): void
+    {
+        [$certificate, $key] = $this->certificatePair();
+        $outside = $this->directory.'/outside';
+        mkdir($outside, 0700, true);
+        file_put_contents($outside.'/server.key', 'keep-this-key');
+        symlink($outside, $this->directory.'/private');
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('symbolic link');
+
+        app(CertificateDeploymentManager::class)->install($certificate, $key);
+    }
+
+    public function test_it_removes_temporary_backups_after_a_successful_rollback(): void
+    {
+        [$certificate, $key] = $this->certificatePair();
+        [$oldCertificate, $oldKey] = $this->certificatePair();
+
+        mkdir($this->directory.'/private', 0700, true);
+        file_put_contents($this->directory.'/server.crt', $oldCertificate);
+        file_put_contents($this->directory.'/private/server.key', $oldKey);
+
+        Process::fake([
+            'docker exec nginx nginx -t' => Process::result(
+                errorOutput: 'nginx configuration test failed',
+                exitCode: 1,
+            ),
+        ]);
+
+        try {
+            app(CertificateDeploymentManager::class)->install($certificate, $key);
+            $this->fail('The deployment should fail when nginx -t fails.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('NGINX certificate validation or reload failed', $exception->getMessage());
+        }
+
+        $backupRoot = $this->directory.'/.certificate-backups';
+        $this->assertDirectoryExists($backupRoot);
+        $this->assertSame([], iterator_to_array(new FilesystemIterator($backupRoot)));
+        $this->assertSame($oldCertificate, file_get_contents($this->directory.'/server.crt'));
+        $this->assertSame($oldKey, file_get_contents($this->directory.'/private/server.key'));
+    }
+
     private function certificatePair(): array
     {
         $key = openssl_pkey_new([
