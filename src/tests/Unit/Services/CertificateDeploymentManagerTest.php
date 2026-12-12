@@ -101,7 +101,7 @@ class CertificateDeploymentManagerTest extends TestCase
         $this->assertSame($oldCertificate, file_get_contents($this->directory.'/server.crt'));
         $this->assertSame($oldKey, file_get_contents($this->directory.'/private/server.key'));
         $this->assertSame(0640, fileperms($this->directory.'/private/server.key') & 0777);
-        Process::assertNotRan(fn ($process) => $process->command === [
+        Process::assertDidntRun(fn ($process) => $process->command === [
             'docker', 'exec', 'nginx', 'nginx', '-s', 'reload',
         ]);
     }
@@ -137,26 +137,23 @@ class CertificateDeploymentManagerTest extends TestCase
         ]);
     }
 
-    public function test_it_does_not_delete_existing_files_when_staging_fails_before_activation(): void
+    public function test_it_does_not_remove_existing_files_when_an_active_path_is_a_symlink(): void
     {
         [$oldCertificate, $oldKey] = $this->certificatePair();
-        [, $newKey] = $this->certificatePair();
 
         mkdir($this->directory.'/private', 0700, true);
-        file_put_contents($this->directory.'/server.crt', $oldCertificate);
+        file_put_contents($this->directory.'/original.crt', $oldCertificate);
+        symlink($this->directory.'/original.crt', $this->directory.'/server.crt');
         file_put_contents($this->directory.'/private/server.key', $oldKey);
 
-        config([
-            'certificates.targets.tech-bench-web.nginx_group_id' => -1,
-        ]);
-
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Unable to set private-key ownership.');
+        $this->expectExceptionMessage('symbolic link');
 
         try {
-            app(CertificateDeploymentManager::class)->install($oldCertificate, $newKey);
+            app(CertificateDeploymentManager::class)->install($oldCertificate, $oldKey);
         } finally {
-            $this->assertSame($oldCertificate, file_get_contents($this->directory.'/server.crt'));
+            $this->assertTrue(is_link($this->directory.'/server.crt'));
+            $this->assertSame($oldCertificate, file_get_contents($this->directory.'/original.crt'));
             $this->assertSame($oldKey, file_get_contents($this->directory.'/private/server.key'));
         }
     }
