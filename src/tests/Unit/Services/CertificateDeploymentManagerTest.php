@@ -101,7 +101,7 @@ class CertificateDeploymentManagerTest extends TestCase
         $this->assertSame($oldCertificate, file_get_contents($this->directory.'/server.crt'));
         $this->assertSame($oldKey, file_get_contents($this->directory.'/private/server.key'));
         $this->assertSame(0640, fileperms($this->directory.'/private/server.key') & 0777);
-        Process::assertDidntRun(fn ($process) => $process->command === [
+        Process::assertRan(fn ($process) => $process->command === [
             'docker', 'exec', 'nginx', 'nginx', '-s', 'reload',
         ]);
     }

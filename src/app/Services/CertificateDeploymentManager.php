@@ -204,7 +204,7 @@ class CertificateDeploymentManager
 
             // A successful rollback makes its temporary backup redundant.
             // Preserve backups after successful deployments and failed rollbacks.
-            if ($rollbackSucceeded) {
+            if ($rollbackSucceeded || ! $activationStarted) {
                 $this->removeDirectory($backupDirectory);
             }
         }
