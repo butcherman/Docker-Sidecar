@@ -265,6 +265,7 @@ class CertificateDeploymentManager
         string $certificatePath,
         string $privateKeyPath,
         array $backedUp,
+        int $nginxGroupId,
     ): void {
         foreach ([
             'certificate' => $certificatePath,

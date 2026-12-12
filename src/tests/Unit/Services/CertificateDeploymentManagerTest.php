@@ -73,6 +73,94 @@ class CertificateDeploymentManagerTest extends TestCase
         ]);
     }
 
+
+    public function test_it_restores_existing_files_when_nginx_configuration_validation_fails(): void
+    {
+        [$certificate, $key] = $this->certificatePair();
+        [$oldCertificate, $oldKey] = $this->certificatePair();
+
+        mkdir($this->directory.'/private', 0700, true);
+        file_put_contents($this->directory.'/server.crt', $oldCertificate);
+        file_put_contents($this->directory.'/private/server.key', $oldKey);
+        chmod($this->directory.'/private/server.key', 0600);
+
+        Process::fake([
+            'docker exec nginx nginx -t' => Process::result(
+                errorOutput: 'nginx configuration test failed',
+                exitCode: 1,
+            ),
+        ]);
+
+        try {
+            app(CertificateDeploymentManager::class)->install($certificate, $key);
+            $this->fail('The deployment should fail when nginx -t fails.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('NGINX certificate validation or reload failed', $exception->getMessage());
+        }
+
+        $this->assertSame($oldCertificate, file_get_contents($this->directory.'/server.crt'));
+        $this->assertSame($oldKey, file_get_contents($this->directory.'/private/server.key'));
+        $this->assertSame(0640, fileperms($this->directory.'/private/server.key') & 0777);
+        Process::assertNotRan(fn ($process) => $process->command === [
+            'docker', 'exec', 'nginx', 'nginx', '-s', 'reload',
+        ]);
+    }
+
+    public function test_it_restores_existing_files_when_nginx_reload_fails(): void
+    {
+        [$certificate, $key] = $this->certificatePair();
+        [$oldCertificate, $oldKey] = $this->certificatePair();
+
+        mkdir($this->directory.'/private', 0700, true);
+        file_put_contents($this->directory.'/server.crt', $oldCertificate);
+        file_put_contents($this->directory.'/private/server.key', $oldKey);
+
+        Process::fake([
+            'docker exec nginx nginx -s reload' => Process::result(
+                errorOutput: 'nginx reload failed',
+                exitCode: 1,
+            ),
+        ]);
+
+        try {
+            app(CertificateDeploymentManager::class)->install($certificate, $key);
+            $this->fail('The deployment should fail when nginx reload fails.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('NGINX certificate validation or reload failed', $exception->getMessage());
+        }
+
+        $this->assertSame($oldCertificate, file_get_contents($this->directory.'/server.crt'));
+        $this->assertSame($oldKey, file_get_contents($this->directory.'/private/server.key'));
+        $this->assertSame(0640, fileperms($this->directory.'/private/server.key') & 0777);
+        Process::assertRan(fn ($process) => $process->command === [
+            'docker', 'exec', 'nginx', 'nginx', '-s', 'reload',
+        ]);
+    }
+
+    public function test_it_does_not_delete_existing_files_when_staging_fails_before_activation(): void
+    {
+        [$oldCertificate, $oldKey] = $this->certificatePair();
+        [, $newKey] = $this->certificatePair();
+
+        mkdir($this->directory.'/private', 0700, true);
+        file_put_contents($this->directory.'/server.crt', $oldCertificate);
+        file_put_contents($this->directory.'/private/server.key', $oldKey);
+
+        config([
+            'certificates.targets.tech-bench-web.nginx_group_id' => -1,
+        ]);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Unable to set private-key ownership.');
+
+        try {
+            app(CertificateDeploymentManager::class)->install($oldCertificate, $newKey);
+        } finally {
+            $this->assertSame($oldCertificate, file_get_contents($this->directory.'/server.crt'));
+            $this->assertSame($oldKey, file_get_contents($this->directory.'/private/server.key'));
+        }
+    }
+
     private function certificatePair(): array
     {
         $key = openssl_pkey_new([
