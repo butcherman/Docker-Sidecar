@@ -100,7 +100,14 @@ class CertificateDeploymentManager
 
             $groupId = (int) ($target['nginx_group_id'] ?? 101);
 
-            if (! chown($stagedPrivateKey, 0) || ! chgrp($stagedPrivateKey, $groupId)) {
+            $effectiveUserId = function_exists('posix_geteuid')
+                ? posix_geteuid()
+                : getmyuid();
+
+            if (
+                ($effectiveUserId === 0 && ! chown($stagedPrivateKey, 0)) ||
+                ! chgrp($stagedPrivateKey, $groupId)
+            ) {
                 throw new RuntimeException('Unable to set private-key ownership.');
             }
 
