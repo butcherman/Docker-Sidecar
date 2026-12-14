@@ -19,6 +19,8 @@ return [
             'certificate' => 'server.crt',
             'private_key' => 'private/server.key',
             'nginx_container' => 'nginx',
+            'verification_host' => 'nginx',
+            'verification_port' => 443,
             'nginx_group_id' => (int) env('TECH_BENCH_NGINX_GROUP_ID', 101),
         ],
     ],

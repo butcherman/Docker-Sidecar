@@ -3,6 +3,7 @@
 namespace Tests\Unit\Services;
 
 use App\Services\CertificateDeploymentManager;
+use App\Services\CertificateLiveVerifier;
 use Illuminate\Support\Facades\Process;
 use RuntimeException;
 use Tests\TestCase;
@@ -17,6 +18,10 @@ class CertificateDeploymentManagerTest extends TestCase
 
         $this->directory = sys_get_temp_dir().'/sidecar-certificates-'.bin2hex(random_bytes(8));
         mkdir($this->directory, 0700, true);
+
+        $verifier = \Mockery::mock(CertificateLiveVerifier::class);
+        $verifier->shouldReceive('verify')->andReturnNull();
+        app()->instance(CertificateLiveVerifier::class, $verifier);
 
         config([
             'certificates.targets.tech-bench-web' => [
@@ -200,6 +205,39 @@ class CertificateDeploymentManagerTest extends TestCase
         $this->assertSame([], iterator_to_array(new FilesystemIterator($backupRoot)));
         $this->assertSame($oldCertificate, file_get_contents($this->directory.'/server.crt'));
         $this->assertSame($oldKey, file_get_contents($this->directory.'/private/server.key'));
+    }
+
+
+    public function test_it_rolls_back_when_the_live_certificate_does_not_match(): void
+    {
+        [$certificate, $key] = $this->certificatePair();
+        [$oldCertificate, $oldKey] = $this->certificatePair();
+
+        mkdir($this->directory.'/private', 0700, true);
+        file_put_contents($this->directory.'/server.crt', $oldCertificate);
+        file_put_contents($this->directory.'/private/server.key', $oldKey);
+
+        Process::fake();
+
+        $verifier = \Mockery::mock(CertificateLiveVerifier::class);
+        $verifier->shouldReceive('verify')
+            ->once()
+            ->with(\Mockery::type('string'), \Mockery::type('array'))
+            ->andThrow(new RuntimeException('The live NGINX certificate does not match the deployed certificate.'));
+        app()->instance(CertificateLiveVerifier::class, $verifier);
+
+        try {
+            app(CertificateDeploymentManager::class)->install($certificate, $key);
+            $this->fail('The deployment should fail when the live certificate does not match.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('live NGINX certificate does not match', $exception->getMessage());
+        }
+
+        $this->assertSame($oldCertificate, file_get_contents($this->directory.'/server.crt'));
+        $this->assertSame($oldKey, file_get_contents($this->directory.'/private/server.key'));
+        Process::assertRan(fn ($process) => $process->command === [
+            'docker', 'exec', 'nginx', 'nginx', '-s', 'reload',
+        ]);
     }
 
     private function certificatePair(): array

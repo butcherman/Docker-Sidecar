@@ -11,6 +11,10 @@ class CertificateDeploymentManager
 {
     private const TARGET = 'tech-bench-web';
 
+    public function __construct(
+        private CertificateLiveVerifier $liveVerifier,
+    ) {}
+
     /**
      * Install a previously validated certificate on the fixed web target.
      *
@@ -166,6 +170,7 @@ class CertificateDeploymentManager
 
             $this->runNginxCommand($target, 'nginx', '-t');
             $this->runNginxCommand($target, 'nginx', '-s', 'reload');
+            $this->liveVerifier->verify($fullChain, $target);
 
             return [
                 'target' => self::TARGET,
