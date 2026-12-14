@@ -68,7 +68,7 @@ class CertificateDeploymentManagerTest extends TestCase
 
         $this->assertSame('installed', $result['status']);
         $this->assertSame(trim($certificate), trim(file_get_contents($this->directory.'/server.crt')));
-        $this->assertSame($key, trim(file_get_contents($this->directory.'/private/server.key')));
+        $this->assertSame(trim($key), trim(file_get_contents($this->directory.'/private/server.key')));
 
         Process::assertRan(fn ($process) => $process->command === [
             'docker', 'exec', 'nginx', 'nginx', '-t',
@@ -89,12 +89,16 @@ class CertificateDeploymentManagerTest extends TestCase
         file_put_contents($this->directory.'/private/server.key', $oldKey);
         chmod($this->directory.'/private/server.key', 0600);
 
-        Process::fake([
-            '*nginx -t*' => Process::result(
-                errorOutput: 'nginx configuration test failed',
-                exitCode: 1,
-            ),
-        ]);
+        Process::fake(function ($process) {
+            if ($process->command === ['docker', 'exec', 'nginx', 'nginx', '-t']) {
+                return Process::result(
+                    errorOutput: 'nginx configuration test failed',
+                    exitCode: 1,
+                );
+            }
+
+            return Process::result();
+        });
 
         try {
             app(CertificateDeploymentManager::class)->install($certificate, $key);
@@ -120,12 +124,16 @@ class CertificateDeploymentManagerTest extends TestCase
         file_put_contents($this->directory.'/server.crt', $oldCertificate);
         file_put_contents($this->directory.'/private/server.key', $oldKey);
 
-        Process::fake([
-            '*nginx -s reload*' => Process::result(
-                errorOutput: 'nginx reload failed',
-                exitCode: 1,
-            ),
-        ]);
+        Process::fake(function ($process) {
+            if ($process->command === ['docker', 'exec', 'nginx', 'nginx', '-s', 'reload']) {
+                return Process::result(
+                    errorOutput: 'nginx reload failed',
+                    exitCode: 1,
+                );
+            }
+
+            return Process::result();
+        });
 
         try {
             app(CertificateDeploymentManager::class)->install($certificate, $key);
@@ -186,12 +194,16 @@ class CertificateDeploymentManagerTest extends TestCase
         file_put_contents($this->directory.'/server.crt', $oldCertificate);
         file_put_contents($this->directory.'/private/server.key', $oldKey);
 
-        Process::fake([
-            '*nginx -t*' => Process::result(
-                errorOutput: 'nginx configuration test failed',
-                exitCode: 1,
-            ),
-        ]);
+        Process::fake(function ($process) {
+            if ($process->command === ['docker', 'exec', 'nginx', 'nginx', '-t']) {
+                return Process::result(
+                    errorOutput: 'nginx configuration test failed',
+                    exitCode: 1,
+                );
+            }
+
+            return Process::result();
+        });
 
         try {
             app(CertificateDeploymentManager::class)->install($certificate, $key);
