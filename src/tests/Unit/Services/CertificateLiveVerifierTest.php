@@ -1,12 +1,12 @@
 <?php
 
-namespace Tests\\Unit\\Services;
+namespace Tests\Unit\Services;
 
-use App\\Services\\CertificateLiveConnection;
-use App\\Services\\CertificateLiveVerifier;
+use App\Services\CertificateLiveConnection;
+use App\Services\CertificateLiveVerifier;
 use Mockery;
 use RuntimeException;
-use Tests\\TestCase;
+use Tests\TestCase;
 
 class CertificateLiveVerifierTest extends TestCase
 {
