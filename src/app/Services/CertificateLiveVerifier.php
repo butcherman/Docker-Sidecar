@@ -6,6 +6,10 @@ use RuntimeException;
 
 class CertificateLiveVerifier
 {
+    public function __construct(
+        private CertificateLiveConnection $connection,
+    ) {}
+
     /**
      * Verify the leaf certificate currently served by NGINX using its SHA-256
      * fingerprint. Certificate trust is not evaluated so private CAs work.
@@ -41,31 +45,9 @@ class CertificateLiveVerifier
         $lastError = 'The live NGINX certificate could not be retrieved.';
 
         for ($attempt = 1; $attempt <= 5; $attempt++) {
-            $context = stream_context_create([
-                'ssl' => [
-                    'capture_peer_cert' => true,
-                    'verify_peer' => false,
-                    'verify_peer_name' => false,
-                    'SNI_enabled' => true,
-                    'SNI_server_name' => $serverName,
-                    'peer_name' => $serverName,
-                ],
-            ]);
-
-            $socket = @stream_socket_client(
-                'tls://'.$host.':'.$port,
-                $errorCode,
-                $errorMessage,
-                3,
-                STREAM_CLIENT_CONNECT,
-                $context,
-            );
-
-            if ($socket !== false) {
-                $parameters = stream_context_get_params($socket);
-                fclose($socket);
-
-                $liveCertificate = $parameters['options']['ssl']['peer_certificate'] ?? null;
+            try {
+                $liveCertificatePem = $this->connection->retrieve($host, $port, $serverName);
+                $liveCertificate = openssl_x509_read($liveCertificatePem);
                 $liveFingerprint = $liveCertificate
                     ? openssl_x509_fingerprint($liveCertificate, 'sha256')
                     : false;
@@ -78,8 +60,8 @@ class CertificateLiveVerifier
                 }
 
                 $lastError = 'The live NGINX certificate does not match the deployed certificate.';
-            } else {
-                $lastError = 'Unable to retrieve the live NGINX certificate: '.$errorMessage;
+            } catch (RuntimeException $exception) {
+                $lastError = $exception->getMessage();
             }
 
             if ($attempt < 5) {
