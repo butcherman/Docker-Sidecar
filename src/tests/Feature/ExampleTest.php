@@ -8,12 +8,12 @@ use Tests\TestCase;
 class ExampleTest extends TestCase
 {
     /**
-     * A basic test example.
+     * The application intentionally has no public homepage route.
      */
-    public function test_the_application_returns_a_successful_response(): void
+    public function test_the_application_does_not_expose_an_unconfigured_homepage(): void
     {
         $response = $this->get('/');
 
-        $response->assertStatus(200);
+        $response->assertNotFound();
     }
 }
