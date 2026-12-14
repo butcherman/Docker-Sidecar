@@ -1,12 +1,13 @@
 <?php
 
-namespace Tests\\Unit\\Http\\Controllers;
+namespace Tests\Unit\Http\Controllers;
 
-use App\\Http\\Controllers\\CertificateLiveFingerprintController;
-use App\\Services\\CertificateLiveConnection;
-use Illuminate\\Http\\Request;
+use App\Http\Controllers\CertificateLiveFingerprintController;
+use App\Services\CertificateLiveConnection;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Mockery;
-use Tests\\TestCase;
+use Tests\TestCase;
 
 class CertificateLiveFingerprintControllerTest extends TestCase
 {
@@ -52,7 +53,7 @@ class CertificateLiveFingerprintControllerTest extends TestCase
         try {
             (new CertificateLiveFingerprintController)($request, $connection);
             $this->fail('An invalid server name should be rejected.');
-        } catch (\\Illuminate\\Validation\\ValidationException $exception) {
+        } catch (ValidationException $exception) {
             $this->assertArrayHasKey('server_name', $exception->errors());
         }
     }
