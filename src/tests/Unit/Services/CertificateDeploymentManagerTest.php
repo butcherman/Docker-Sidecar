@@ -78,7 +78,6 @@ class CertificateDeploymentManagerTest extends TestCase
         ]);
     }
 
-
     public function test_it_restores_existing_files_when_nginx_configuration_validation_fails(): void
     {
         [$certificate, $key] = $this->certificatePair();
@@ -214,11 +213,10 @@ class CertificateDeploymentManagerTest extends TestCase
 
         $backupRoot = $this->directory.'/.certificate-backups';
         $this->assertDirectoryExists($backupRoot);
-        $this->assertSame([], iterator_to_array(new \\FilesystemIterator($backupRoot)));
+        $this->assertSame([], iterator_to_array(new \FilesystemIterator($backupRoot)));
         $this->assertSame($oldCertificate, file_get_contents($this->directory.'/server.crt'));
         $this->assertSame($oldKey, file_get_contents($this->directory.'/private/server.key'));
     }
-
 
     public function test_it_rolls_back_when_the_live_certificate_does_not_match(): void
     {
