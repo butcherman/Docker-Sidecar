@@ -67,6 +67,7 @@ class CertificateDeploymentManagerTest extends TestCase
         );
 
         $this->assertSame('installed', $result['status']);
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $result['fingerprint']);
         $this->assertSame(trim($certificate), trim(file_get_contents($this->directory.'/server.crt')));
         $this->assertSame(trim($key), trim(file_get_contents($this->directory.'/private/server.key')));
 

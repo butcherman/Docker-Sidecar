@@ -14,7 +14,7 @@ class CertificateLiveVerifier
      * Verify the leaf certificate currently served by NGINX using its SHA-256
      * fingerprint. Certificate trust is not evaluated so private CAs work.
      */
-    public function verify(string $certificateBundle, array $target): void
+    public function verify(string $certificateBundle, array $target): string
     {
         if (! preg_match(
             '/-----BEGIN CERTIFICATE-----\s+.+?\s+-----END CERTIFICATE-----/s',
@@ -56,7 +56,7 @@ class CertificateLiveVerifier
                     is_string($liveFingerprint) &&
                     hash_equals(strtolower($expectedFingerprint), strtolower($liveFingerprint))
                 ) {
-                    return;
+                    return strtolower($liveFingerprint);
                 }
 
                 $lastError = 'The live NGINX certificate does not match the deployed certificate.';

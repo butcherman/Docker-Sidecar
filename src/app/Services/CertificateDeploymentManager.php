@@ -21,7 +21,7 @@ class CertificateDeploymentManager
      * The certificate and chain are written as a full-chain PEM because the
      * NGINX configuration references one certificate file.
      *
-     * @return array{target: string, status: string}
+     * @return array{target: string, status: string, fingerprint: string}
      */
     public function install(
         string $certificate,
@@ -170,11 +170,12 @@ class CertificateDeploymentManager
 
             $this->runNginxCommand($target, 'nginx', '-t');
             $this->runNginxCommand($target, 'nginx', '-s', 'reload');
-            $this->liveVerifier->verify($fullChain, $target);
+            $fingerprint = $this->liveVerifier->verify($fullChain, $target);
 
             return [
                 'target' => self::TARGET,
                 'status' => 'installed',
+                'fingerprint' => $fingerprint,
             ];
         } catch (Throwable $exception) {
             if ($activationStarted) {
