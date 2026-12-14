@@ -20,7 +20,7 @@ class CertificateDeploymentManagerTest extends TestCase
         mkdir($this->directory, 0700, true);
 
         $verifier = \Mockery::mock(CertificateLiveVerifier::class);
-        $verifier->shouldReceive('verify')->andReturnNull();
+        $verifier->shouldReceive('verify')->andReturn(str_repeat('a', 64));
         app()->instance(CertificateLiveVerifier::class, $verifier);
 
         config([
@@ -67,6 +67,7 @@ class CertificateDeploymentManagerTest extends TestCase
         );
 
         $this->assertSame('installed', $result['status']);
+        $this->assertSame(str_repeat('a', 64), $result['fingerprint']);
         $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $result['fingerprint']);
         $this->assertSame(trim($certificate), trim(file_get_contents($this->directory.'/server.crt')));
         $this->assertSame(trim($key), trim(file_get_contents($this->directory.'/private/server.key')));
